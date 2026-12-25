@@ -1,0 +1,50 @@
+# Service account AWX uses to run filegateway.yml. It can only read and scale the two
+# file gateway deployments.
+#
+#   oc apply -f rbac.yaml
+#   oc -n awx get secret awx-filegateway-token -o jsonpath='{.data.token}' | base64 -d
+#
+# Put the token in an AWX "OpenShift or Kubernetes API Bearer Token" credential.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: awx-filegateway
+  namespace: awx
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: awx-filegateway-token
+  namespace: awx
+  annotations:
+    kubernetes.io/service-account.name: awx-filegateway
+type: kubernetes.io/service-account-token
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: filegateway-scaler
+  namespace: filegateway
+rules:
+- apiGroups: [apps]
+  resources: [deployments]
+  resourceNames: [filegw-gateway, filegw-processor]
+  verbs: [get, list, watch, patch]
+- apiGroups: [apps]
+  resources: [deployments/scale]
+  resourceNames: [filegw-gateway, filegw-processor]
+  verbs: [get, patch, update]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: awx-filegateway-scaler
+  namespace: filegateway
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: filegateway-scaler
+subjects:
+- kind: ServiceAccount
+  name: awx-filegateway
+  namespace: awx
