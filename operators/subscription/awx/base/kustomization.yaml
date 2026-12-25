@@ -1,0 +1,26 @@
+# AWX operator 2.19.1 (AWX 24.6.1), the last upstream release; AWX is not in the OKD catalogs.
+# The upstream kube-rbac-proxy image on gcr.io/kubebuilder is gone (404), so use the same
+# image from quay.io/brancz.
+resources:
+- github.com/ansible/awx-operator/config/default?ref=2.19.1
+images:
+- name: quay.io/ansible/awx-operator
+  newTag: 2.19.1
+- name: gcr.io/kubebuilder/kube-rbac-proxy
+  newName: quay.io/brancz/kube-rbac-proxy
+  newTag: v0.15.0
+namespace: awx
+# Single replica, and the API server here is slow enough that lease renewals time out
+# ("leader election lost" restarts), so run without leader election.
+patches:
+- target:
+    kind: Deployment
+    name: controller-manager
+  patch: |-
+    - op: test
+      path: /spec/template/spec/containers/1/args/2
+      value: --leader-elect
+    - op: remove
+      path: /spec/template/spec/containers/1/args/3
+    - op: remove
+      path: /spec/template/spec/containers/1/args/2
