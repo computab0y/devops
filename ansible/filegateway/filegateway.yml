@@ -1,0 +1,80 @@
+---
+# Turn the SFTP file gateway on or off by scaling its deployments in the filegateway project.
+#
+#   ansible-playbook filegateway.yml -e filegateway_state=enabled
+#   ansible-playbook filegateway.yml -e filegateway_state=disabled
+#
+# enabled:  scale filegw-processor, then filegw-gateway, to 1 and wait for SFTP to answer
+# disabled: scale filegw-gateway, then filegw-processor, to 0 and wait for the SFTP port to close
+#
+# Runs on the control node and talks to the cluster API: it uses your current `oc login`
+# (kubeconfig), or the K8S_AUTH_* variables an AWX OpenShift/Kubernetes credential injects.
+# In AWX, add filegateway_state as a survey question (multiple choice: enabled / disabled).
+- name: Set file gateway state
+  hosts: localhost
+  connection: local
+  gather_facts: false
+
+  vars:
+    filegateway_state: enabled
+    filegateway_namespace: filegateway
+    # Order for turning on; turning off goes in reverse, so the SFTP entry point stops first.
+    filegateway_deployments:
+      - filegw-processor
+      - filegw-gateway
+    filegateway_sftp_host: 62.84.179.61
+    filegateway_sftp_port: 30022
+    # The node is slow to pull and start pods, so allow plenty of time.
+    filegateway_wait_seconds: 600
+
+  tasks:
+    - name: Check filegateway_state is valid
+      ansible.builtin.assert:
+        that: filegateway_state in ['enabled', 'disabled']
+        fail_msg: "filegateway_state must be 'enabled' or 'disabled', got '{{ filegateway_state }}'"
+        quiet: true
+
+    - name: Scale the file gateway deployments
+      kubernetes.core.k8s_scale:
+        api_version: apps/v1
+        kind: Deployment
+        name: "{{ item }}"
+        namespace: "{{ filegateway_namespace }}"
+        replicas: "{{ 1 if filegateway_state == 'enabled' else 0 }}"
+        wait: true
+        wait_timeout: "{{ filegateway_wait_seconds }}"
+      loop: "{{ filegateway_deployments if filegateway_state == 'enabled' else filegateway_deployments | reverse | list }}"
+
+    - name: Wait for SFTP to answer
+      ansible.builtin.wait_for:
+        host: "{{ filegateway_sftp_host }}"
+        port: "{{ filegateway_sftp_port }}"
+        search_regex: OpenSSH
+        timeout: 300
+      when: filegateway_state == 'enabled'
+
+    - name: Wait for the SFTP port to close
+      ansible.builtin.wait_for:
+        host: "{{ filegateway_sftp_host }}"
+        port: "{{ filegateway_sftp_port }}"
+        state: stopped
+        timeout: 300
+      when: filegateway_state == 'disabled'
+
+    - name: Read the deployments after the change
+      kubernetes.core.k8s_info:
+        api_version: apps/v1
+        kind: Deployment
+        namespace: "{{ filegateway_namespace }}"
+        name: "{{ item }}"
+      loop: "{{ filegateway_deployments }}"
+      register: filegateway_info
+
+    - name: Show file gateway state
+      ansible.builtin.debug:
+        msg: >-
+          {{ item.item }}: {{ item.resources[0].status.readyReplicas | default(0) }} of
+          {{ item.resources[0].spec.replicas }} pods ready
+      loop: "{{ filegateway_info.results }}"
+      loop_control:
+        label: "{{ item.item }}"
