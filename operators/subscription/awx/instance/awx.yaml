@@ -1,0 +1,45 @@
+# AWX sized for the single-node OKD cluster (vmi3424384), which has about 1.4 CPU of
+# requests left. Total requests come to about 0.4 CPU / 1.2 GiB; limits let it burst.
+apiVersion: awx.ansible.com/v1beta1
+kind: AWX
+metadata:
+  name: awx
+  namespace: awx
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  service_type: ClusterIP
+  ingress_type: Route
+  route_tls_termination_mechanism: Edge
+  no_log: true
+
+  # ceph-block: local-path would be faster here, but it has never provisioned on this
+  # cluster (helper pod can't write /opt, which is read-only on SCOS).
+  postgres_storage_class: ceph-block
+  postgres_storage_requirements:
+    requests: {storage: 10Gi}
+  postgres_resource_requirements:
+    requests: {cpu: 50m, memory: 256Mi}
+    limits: {cpu: "1", memory: 1Gi}
+
+  web_replicas: 1
+  task_replicas: 1
+  web_resource_requirements:
+    requests: {cpu: 100m, memory: 384Mi}
+    limits: {cpu: "1", memory: 1536Mi}
+  task_resource_requirements:
+    requests: {cpu: 100m, memory: 384Mi}
+    limits: {cpu: "1500m", memory: 1536Mi}
+  ee_resource_requirements:
+    requests: {cpu: 50m, memory: 64Mi}
+    limits: {cpu: "1", memory: 1Gi}
+  redis_resource_requirements:
+    requests: {cpu: 25m, memory: 64Mi}
+    limits: {cpu: 250m, memory: 256Mi}
+  rsyslog_resource_requirements:
+    requests: {cpu: 25m, memory: 64Mi}
+    limits: {cpu: 250m, memory: 256Mi}
+  init_container_resource_requirements:
+    requests: {cpu: 25m, memory: 64Mi}
+    limits: {cpu: 500m, memory: 512Mi}
