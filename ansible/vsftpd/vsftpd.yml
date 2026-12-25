@@ -1,0 +1,56 @@
+---
+# Enable or disable the vsftpd service.
+#
+#   ansible-playbook vsftpd.yml -e vsftpd_state=enabled
+#   ansible-playbook vsftpd.yml -e vsftpd_state=disabled
+#
+# enabled:  start vsftpd now and start it at boot
+# disabled: stop vsftpd now and don't start it at boot
+#
+# In AWX, add vsftpd_state as a survey question (multiple choice: enabled / disabled).
+- name: Set vsftpd service state
+  hosts: "{{ target_hosts | default('test_linux') }}"
+  become: true
+  gather_facts: false
+
+  vars:
+    vsftpd_state: enabled
+
+  tasks:
+    - name: Check vsftpd_state is valid
+      ansible.builtin.assert:
+        that: vsftpd_state in ['enabled', 'disabled']
+        fail_msg: "vsftpd_state must be 'enabled' or 'disabled', got '{{ vsftpd_state }}'"
+        quiet: true
+
+    - name: Read installed services
+      ansible.builtin.service_facts:
+
+    - name: Fail if vsftpd is not installed
+      ansible.builtin.fail:
+        msg: "vsftpd.service was not found on {{ inventory_hostname }}. Install the vsftpd package first."
+      when: "'vsftpd.service' not in (ansible_facts.services | default({}))"
+
+    - name: Start and enable vsftpd
+      ansible.builtin.systemd_service:
+        name: vsftpd
+        state: started
+        enabled: true
+      when: vsftpd_state == 'enabled'
+
+    - name: Stop and disable vsftpd
+      ansible.builtin.systemd_service:
+        name: vsftpd
+        state: stopped
+        enabled: false
+      when: vsftpd_state == 'disabled'
+
+    - name: Read service state after the change
+      ansible.builtin.service_facts:
+
+    - name: Show vsftpd state
+      ansible.builtin.debug:
+        msg: >-
+          vsftpd on {{ inventory_hostname }} is
+          {{ ansible_facts.services['vsftpd.service'].state }}
+          (start at boot: {{ ansible_facts.services['vsftpd.service'].status }})
