@@ -36,3 +36,20 @@ User: `admin`.
 - Job pods run in `awx` and are not covered by the requests above; each running job adds an
   EE pod (about 0.5-1 CPU at peak). The node has little CPU headroom, so keep job concurrency low.
 - Upstream AWX has made no release since July 2024 while the project is reworked.
+
+## Single sign-on (Keycloak)
+
+AWX logs in through the same Keycloak realm as OKD (`openshift`), so Keycloak
+accounts such as `computab0y` work. Set up by hand through the APIs (the settings
+live in AWX's database, not in these manifests):
+
+- **Keycloak:** confidential OIDC client `awx` in realm `openshift`, redirect URI
+  `https://awx-awx.apps.okd.funky-bash.com/sso/complete/oidc/`, post-logout
+  redirect `https://awx-awx.apps.okd.funky-bash.com/*`.
+- **AWX → Settings → Generic OIDC:** key `awx`, the client's secret, endpoint
+  `https://keycloak-keycloak.apps.okd.funky-bash.com/realms/openshift`, verify SSL on.
+- **AWX → Settings → Authentication → Organization map:** every SSO user joins
+  `Default`; `computab0y` is an admin of it.
+
+The login page shows a **Sign in with OIDC** button. The local `admin` account
+still works for break-glass access.
