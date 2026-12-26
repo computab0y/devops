@@ -50,6 +50,8 @@ live in AWX's database, not in these manifests):
   `https://keycloak-keycloak.apps.okd.funky-bash.com/realms/openshift`, verify SSL on.
 - **AWX → Settings → Authentication → Organization map:** every SSO user joins
   `Default`; `computab0y` is an admin of it.
+- **`computab0y` is a System Administrator** (superuser), set on its AWX user
+  after its first SSO login. SSO logins do not reset this.
 
 The login page shows a **Sign in with OIDC** button. The local `admin` account
 still works for break-glass access.
